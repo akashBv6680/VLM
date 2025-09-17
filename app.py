@@ -3,40 +3,63 @@ import os
 import google.generativeai as genai
 from PIL import Image
 
-# Load the API key from a .env file or Streamlit secrets
-# For local development, you can use a .env file
-# genai.configure(api_key=os.environ["GOOGLE_API_KEY"])
+# --- Set Page Config (Must be the very first Streamlit command) ---
+st.set_page_config(
+    page_title="Gemini Vision App",
+    page_icon="🤖",
+    layout="wide"
+)
 
-# For deployment on Streamlit Cloud, use secrets
-genai.configure(api_key=st.secrets["GOOGLE_API_KEY"])
+# Use st.secrets for Streamlit Cloud deployment
+# or load from environment variable for local development
+if "GEMINI_API_KEY" in st.secrets:
+    GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
+else:
+    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
-# Function to load Gemini-Pro-Vision model and get a response
-def get_gemini_response(input, image):
-    model = genai.GenerativeModel('gemini-pro-vision')
-    if input:
-        response = model.generate_content([input, image])
+if not GEMINI_API_KEY:
+    st.error("GEMINI_API_KEY is not set. Please add it to your Streamlit secrets or environment variables.")
+    st.stop()
+
+# Configure the Google Generative AI API
+genai.configure(api_key=GEMINI_API_KEY)
+
+# Initialize the Gemini Pro Vision model
+model = genai.GenerativeModel('gemini-pro-vision')
+
+def get_gemini_response(input_text, uploaded_image):
+    """
+    Generates a response from the Gemini Pro Vision model.
+    """
+    if input_text and uploaded_image:
+        response = model.generate_content([input_text, uploaded_image])
+    elif uploaded_image:
+        response = model.generate_content(uploaded_image)
     else:
-        response = model.generate_content(image)
+        return "Please upload an image or provide a prompt."
+
     return response.text
 
-# Set up the Streamlit app
-st.set_page_config(page_title="Gemini VLM Application")
-st.header("Vision Language Model with Gemini")
-input_prompt = st.text_input("Input Prompt:", key="input")
+# --- Main Streamlit UI ---
+st.title("Gemini Vision App")
+st.markdown("This app uses the Gemini Pro Vision model to answer questions about images.")
+
+# User input sections
 uploaded_file = st.file_uploader("Choose an image...", type=["jpg", "jpeg", "png"])
-image = ""
+user_prompt = st.text_input("Ask a question about the image:")
+
+image = None
 if uploaded_file is not None:
     image = Image.open(uploaded_file)
-    st.image(image, caption="Uploaded Image.", use_column_width=True)
+    st.image(image, caption='Uploaded Image', use_column_width=True)
 
-submit_button = st.button("Analyze the Image")
-
-# If the "Analyze" button is clicked
-if submit_button:
-    if uploaded_file is None:
-        st.warning("Please upload an image first.")
-    else:
-        with st.spinner('Analyzing...'):
-            response = get_gemini_response(input_prompt, image)
-            st.subheader("The AI's Response:")
+# Generate response on button click
+if st.button("Get Response"):
+    if uploaded_file is not None or user_prompt:
+        with st.spinner("Generating response..."):
+            response = get_gemini_response(user_prompt, image)
+            st.markdown("---")
+            st.subheader("Gemini's Response:")
             st.write(response)
+    else:
+        st.warning("Please upload an image or enter a question.")
